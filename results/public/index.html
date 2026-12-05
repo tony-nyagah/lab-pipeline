@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Lab Results</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; color: #222; }
+    h1 { font-size: 1.4rem; margin-bottom: .5rem; }
+    h2 { font-size: 1rem; margin-top: 2rem; }
+    .tiles { display: flex; gap: 1rem; flex-wrap: wrap; }
+    .tile { border: 1px solid #ddd; border-radius: 6px; padding: .75rem 1.25rem; min-width: 7rem; }
+    .tile .n { font-size: 1.6rem; font-weight: 700; }
+    .tile .l { font-size: .8rem; color: #666; text-transform: uppercase; }
+    table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+    th, td { text-align: left; padding: .4rem .6rem; border-bottom: 1px solid #eee; vertical-align: top; }
+    th { background: #f6f6f6; }
+    .status { padding: .1rem .5rem; border-radius: 10px; font-size: .8rem; }
+    .queued { background: #e5e7eb; } .running { background: #dbeafe; }
+    .completed { background: #dcfce7; } .qc_failed { background: #fee2e2; }
+    .H, .L { color: #b91c1c; font-weight: 700; }
+    code { font-size: .8rem; }
+    footer { margin-top: 2rem; font-size: .8rem; color: #888; }
+  </style>
+</head>
+<body>
+  <h1>Lab Results</h1>
+  <div class="tiles" id="tiles"></div>
+
+  <h2>Instruments (analyzer pods)</h2>
+  <table><thead><tr><th>Instrument</th><th>Samples completed</th><th>Avg turnaround</th></tr></thead>
+    <tbody id="instruments"></tbody></table>
+
+  <h2>Latest samples</h2>
+  <table><thead><tr><th>Sample</th><th>Type</th><th>Assay</th><th>Status</th><th>Result</th><th>Instrument</th></tr></thead>
+    <tbody id="samples"></tbody></table>
+
+  <footer id="footer"></footer>
+
+<script>
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function formatResult(s) {
+  if (!s.result) return '';
+  if (s.result.error) return esc(s.result.error);
+  return s.result.map((r) =>
+    `${esc(r.analyte)}: <span class="${esc(r.flag)}">${r.value} ${esc(r.unit)} ${esc(r.flag)}</span>` +
+    ` <small>(${r.ref_low}–${r.ref_high})</small>`).join('<br>');
+}
+
+async function refresh() {
+  try {
+    const res = await fetch('/api/summary');
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error);
+
+    document.getElementById('tiles').innerHTML = ['queued', 'running', 'completed', 'qc_failed']
+      .map((k) => `<div class="tile"><div class="n">${d.statuses[k] || 0}</div><div class="l">${k.replace('_', ' ')}</div></div>`).join('');
+
+    document.getElementById('instruments').innerHTML = d.instruments
+      .map((i) => `<tr><td><code>${esc(i.analyzer)}</code></td><td>${i.n}</td><td>${i.avg_tat_s}s</td></tr>`).join('');
+
+    document.getElementById('samples').innerHTML = d.samples
+      .map((s) => `<tr><td><code>${esc(s.sample_code)}</code></td><td>${esc(s.sample_type)}</td><td>${esc(s.assay)}</td>
+        <td><span class="status ${esc(s.status)}">${esc(s.status)}</span></td><td>${formatResult(s)}</td>
+        <td><code>${esc(s.analyzer)}</code></td></tr>`).join('');
+
+    document.getElementById('footer').textContent = `Served by pod ${d.pod} · updated ${new Date().toLocaleTimeString()}`;
+  } catch (err) {
+    document.getElementById('footer').textContent = `Error: ${err.message}`;
+  }
+}
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>
