@@ -1,0 +1,26 @@
+# Configuration is kept out of the container images so the same image can run anywhere.
+#
+# ConfigMap: non-sensitive settings. Pods load these as environment variables (see `envFrom`).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: lab-config
+  namespace: lab
+data:
+  DB_HOST: postgres        # the Service name: cluster DNS resolves it to the database
+  DB_NAME: lab
+  DB_USER: lab
+  REDIS_HOST: redis        # likewise, the Redis Service name
+  QUEUE_NAME: assay-queue
+---
+# Secret: sensitive values. Note that they are only base64-encoded, not encrypted. The point is
+# that access can be controlled separately (RBAC) and they aren't baked into images or ConfigMaps.
+# In a real setup you'd never commit this; use sealed-secrets, external-secrets, or similar.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: lab-db
+  namespace: lab
+type: Opaque
+stringData:
+  DB_PASSWORD: change-me-in-real-life

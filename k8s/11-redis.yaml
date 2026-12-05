@@ -1,0 +1,38 @@
+# The work queue: samples waiting in the rack for an instrument.
+# Using a Deployment (no persistent disk), so queued jobs are lost if this pod restarts.
+# That's a deliberate simplification, and a good thing to break and observe (see README).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: lab
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: redis }
+  template:
+    metadata:
+      labels: { app: redis }
+    spec:
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          ports:
+            - containerPort: 6379
+          readinessProbe:
+            exec: { command: ["redis-cli", "ping"] }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 32Mi }
+            limits: { memory: 128Mi }
+---
+# A Service gives pods a stable name and IP. Pods come and go with new IPs; "redis" stays put.
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  namespace: lab
+spec:
+  selector: { app: redis }
+  ports:
+    - port: 6379
