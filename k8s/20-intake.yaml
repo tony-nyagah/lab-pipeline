@@ -1,0 +1,46 @@
+# Sample intake web app (Python). Stateless, so it's a plain Deployment we can scale freely.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: intake
+  namespace: lab
+spec:
+  replicas: 2   # two pods behind one Service; the footer on the page shows which one served you
+  selector:
+    matchLabels: { app: intake }
+  template:
+    metadata:
+      labels: { app: intake }
+    spec:
+      containers:
+        - name: intake
+          image: lab/intake:dev
+          imagePullPolicy: Never   # image is imported locally into k3s, not pulled from a registry
+          envFrom:
+            - configMapRef: { name: lab-config }
+            - secretRef: { name: lab-db }
+          ports:
+            - containerPort: 8000
+          # Liveness: "is the process stuck?" -> failing it makes Kubernetes RESTART the container.
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            periodSeconds: 10
+          # Readiness: "can it serve traffic right now?" -> failing it REMOVES the pod from the
+          # Service until it recovers. Here it checks Postgres + Redis are reachable.
+          readinessProbe:
+            httpGet: { path: /readyz, port: 8000 }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 256Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: intake
+  namespace: lab
+spec:
+  selector: { app: intake }
+  ports:
+    - port: 80
+      targetPort: 8000

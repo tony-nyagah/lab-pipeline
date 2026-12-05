@@ -1,0 +1,43 @@
+# Results dashboard (Node.js).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: results
+  namespace: lab
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: results }
+  template:
+    metadata:
+      labels: { app: results }
+    spec:
+      containers:
+        - name: results
+          image: lab/results:dev
+          imagePullPolicy: Never
+          envFrom:
+            - configMapRef: { name: lab-config }
+            - secretRef: { name: lab-db }
+          ports:
+            - containerPort: 3000
+          livenessProbe:
+            httpGet: { path: /healthz, port: 3000 }
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: { path: /readyz, port: 3000 }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 256Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: results
+  namespace: lab
+spec:
+  selector: { app: results }
+  ports:
+    - port: 80
+      targetPort: 3000
