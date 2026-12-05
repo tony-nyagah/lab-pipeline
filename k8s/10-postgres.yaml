@@ -1,0 +1,91 @@
+# The LIMS database.
+#
+# Why a StatefulSet instead of a Deployment? Databases need a stable identity and their *own*
+# persistent disk that follows them across restarts. `volumeClaimTemplates` asks the cluster for
+# a PersistentVolume (k3s provides these via local-path). Delete the pod and the data survives.
+
+# Schema, mounted into the postgres container. The official image runs any .sql file in
+# /docker-entrypoint-initdb.d on first startup (only when the data volume is empty).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+  namespace: lab
+data:
+  schema.sql: |
+    CREATE TABLE IF NOT EXISTS samples (
+      id           SERIAL PRIMARY KEY,
+      sample_code  TEXT UNIQUE NOT NULL,
+      sample_type  TEXT NOT NULL,
+      assay        TEXT NOT NULL,
+      status       TEXT NOT NULL DEFAULT 'queued',  -- queued | running | completed | qc_failed
+      result       JSONB,
+      analyzer     TEXT,                            -- pod name of the instrument that ran it
+      received_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+      completed_at TIMESTAMPTZ
+    );
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: lab
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels: { app: postgres }
+  template:
+    metadata:
+      labels: { app: postgres }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          env:
+            # Pull individual keys from the shared ConfigMap/Secret
+            - name: POSTGRES_DB
+              valueFrom: { configMapKeyRef: { name: lab-config, key: DB_NAME } }
+            - name: POSTGRES_USER
+              valueFrom: { configMapKeyRef: { name: lab-config, key: DB_USER } }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: lab-db, key: DB_PASSWORD } }
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          ports:
+            - containerPort: 5432
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 512Mi }
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+      volumes:
+        - name: init
+          configMap: { name: postgres-init }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests: { storage: 1Gi }
+---
+# Headless Service (clusterIP: None): DNS name "postgres" points straight at the pod.
+# This is the usual pairing for a StatefulSet.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: lab
+spec:
+  clusterIP: None
+  selector: { app: postgres }
+  ports:
+    - port: 5432

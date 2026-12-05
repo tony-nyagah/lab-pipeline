@@ -1,0 +1,41 @@
+# A Job runs to completion once (unlike a Deployment, which keeps pods running forever).
+# This one simulates a courier dropping off a batch of 80 samples.
+#
+# A finished Job is a record of one run and won't run again, so each delivery is a *new* Job.
+# `generateName` gives every run a unique name (sample-batch-x7k2p, ...). That means you
+# must use `kubectl create` (not `apply`, which needs a fixed name):
+#
+#   kubectl create -f k8s/jobs/sample-batch.yaml
+#   kubectl -n lab get jobs                                   # see all deliveries
+#
+# Or create it and follow its logs in one go:
+#
+#   kubectl -n lab logs -f $(kubectl create -f k8s/jobs/sample-batch.yaml -o name)
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: sample-batch-
+  namespace: lab
+spec:
+  backoffLimit: 2
+  # Delete the finished Job (and its pod) 10 minutes after it completes, so old runs don't pile up.
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: courier
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              for pair in water:heavy_metals water:ph soil:ph soil:heavy_metals \
+                          water:conductivity blood:glucose serum:glucose blood:glucose; do
+                type=${pair%%:*}; assay=${pair##*:}
+                echo "submitting 10 x $type / $assay"
+                curl -sf -X POST http://intake/api/samples \
+                  -H 'Content-Type: application/json' \
+                  -d "{\"sample_type\":\"$type\",\"assay\":\"$assay\",\"count\":10}" > /dev/null
+              done
+              echo "batch delivered"

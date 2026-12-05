@@ -1,0 +1,6 @@
+# A Namespace is a folder for cluster resources. Everything for this app lives in "lab",
+# so `kubectl delete namespace lab` removes the whole thing cleanly.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: lab

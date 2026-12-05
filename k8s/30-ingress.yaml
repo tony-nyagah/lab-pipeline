@@ -1,0 +1,24 @@
+# Ingress: the front door. Routes outside HTTP traffic to Services by hostname.
+# k3s ships Traefik as the ingress controller listening on port 80.
+# Browsers resolve *.localhost to 127.0.0.1, so these work with no /etc/hosts changes.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: lab
+  namespace: lab
+spec:
+  rules:
+    - host: intake.localhost
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: intake, port: { number: 80 } }
+    - host: results.localhost
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: results, port: { number: 80 } }

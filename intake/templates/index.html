@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Sample Intake</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 32rem; margin: 3rem auto; color: #222; }
+    h1 { font-size: 1.4rem; }
+    label { display: block; margin-top: 1rem; font-weight: 600; }
+    select, button { width: 100%; padding: .5rem; margin-top: .3rem; font-size: 1rem; }
+    button { margin-top: 1.5rem; background: #2563eb; color: #fff; border: 0; border-radius: 4px; cursor: pointer; }
+    .msg { padding: .75rem; border-radius: 4px; margin-bottom: 1rem; }
+    .ok { background: #dcfce7; } .err { background: #fee2e2; }
+    footer { margin-top: 2rem; font-size: .8rem; color: #888; }
+  </style>
+</head>
+<body>
+  <h1>Sample Intake</h1>
+  {% if registered %}<div class="msg ok">Registered <strong>{{ registered }}</strong>, queued for analysis.</div>{% endif %}
+
+  <form method="post" action="/samples">
+    <label for="sample_type">Sample type</label>
+    <select id="sample_type" name="sample_type">
+      {% for t in sample_types %}<option value="{{ t }}">{{ t|capitalize }}</option>{% endfor %}
+    </select>
+
+    <label for="assay">Assay</label>
+    <select id="assay" name="assay">
+      {% for key, name in assays.items() %}<option value="{{ key }}">{{ name }}</option>{% endfor %}
+    </select>
+
+    <button type="submit">Register sample</button>
+  </form>
+
+  <footer>Served by pod <code>{{ pod }}</code>. Refresh a few times to see the Service load-balance across replicas.</footer>
+</body>
+</html>
